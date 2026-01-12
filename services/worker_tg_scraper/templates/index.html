@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ channel_name }} - Archive</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f3f4f6; /* zinc-100 */
+            color: #1f2937; /* gray-800 */
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: 0 auto;
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            padding: 20px;
+            min-height: 80vh;
+        }
+
+        .header {
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 16px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 1.25rem;
+            color: #111827;
+        }
+
+        .header p {
+            margin: 4px 0 0;
+            color: #6b7280;
+            font-size: 0.875rem;
+        }
+
+        .message-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .message {
+            display: flex;
+            flex-direction: column;
+            max-width: 85%;
+            align-self: flex-start;
+        }
+
+        .message-bubble {
+            background-color: #f3f4f6; /* gray-100 */
+            border-radius: 12px;
+            border-top-left-radius: 2px;
+            padding: 10px 14px;
+            position: relative;
+        }
+
+        .sender-name {
+            font-weight: 600;
+            font-size: 0.875rem;
+            color: #2563eb; /* blue-600 */
+            margin-bottom: 4px;
+        }
+
+        .text {
+            white-space: pre-wrap;
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+
+        .meta {
+            margin-top: 4px;
+            font-size: 0.75rem;
+            color: #9ca3af; /* gray-400 */
+            text-align: right;
+        }
+
+        .media-placeholder {
+            background-color: #e5e7eb; /* gray-200 */
+            color: #4b5563; /* gray-600 */
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            font-size: 0.875rem;
+            margin-bottom: 8px;
+            border: 1px dashed #9ca3af;
+        }
+
+        .reply-context {
+            border-left: 2px solid #3b82f6;
+            background-color: #eff6ff;
+            padding: 4px 8px;
+            margin-bottom: 6px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            color: #6b7280;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>{{ channel_name }}</h1>
+            <p>{{ total_messages }} messages exported</p>
+        </div>
+
+        <div class="message-list">
+            {% for msg in messages %}
+            <div class="message">
+                <div class="message-bubble">
+                    <div class="sender-name">{{ msg.sender_name }}</div>
+                    
+                    {% if msg.reply_to_msg_id %}
+                    <div class="reply-context">
+                        Replying to message #{{ msg.reply_to_msg_id }}
+                    </div>
+                    {% endif %}
+
+                    {% if msg.has_media %}
+                    <div class="media-placeholder">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block; margin: 0 auto 8px auto;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        [{{ msg.media_type }} not downloaded]
+                    </div>
+                    {% endif %}
+
+                    <div class="text">{{ msg.text }}</div>
+                    
+                    <div class="meta">
+                        {{ msg.date[:16].replace("T", " ") }} • Views: {{ msg.views }}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</body>
+</html>

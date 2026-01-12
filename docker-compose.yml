@@ -1,0 +1,301 @@
+version: '3.9'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: tg_bots_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-botuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-botpass}
+      POSTGRES_DB: ${POSTGRES_DB:-tg_bots}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-botuser}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+  # Redis Broker
+  redis:
+    image: redis:7-alpine
+    container_name: tg_bots_redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+  # Backend Core API (Central nervous system)
+  backend-core:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend_core
+    container_name: backend_core
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DEBUG: ${DEBUG:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    networks:
+      - bot_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/internal/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Local Telegram Bot API Server (CRITICAL for Zero-Copy)
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:latest
+    container_name: tg_bot_api_local
+    environment:
+      TELEGRAM_API_ID: ${TG_API_ID}
+      TELEGRAM_API_HASH: ${TG_API_HASH}
+    volumes:
+      # КРИТИЧНО: Эта папка будет смонтирована во все воркеры для zero-copy
+      - ./telegram-bot-api-data:/var/lib/telegram-bot-api
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+  # Bot Service (Downloader Interface)
+  bot-downloader:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.bot_downloader
+    container_name: bot_downloader
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+      WEBHOOK_HOST: ${WEBHOOK_HOST}
+      WEBHOOK_PATH: /webhook/downloader
+      WEBAPP_HOST: 0.0.0.0
+      WEBAPP_PORT: 8000
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      telegram-bot-api:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+  # Worker Service (Downloader Engine)
+  # МАСШТАБИРОВАНИЕ: docker-compose up -d --scale worker-downloader=3
+  worker-downloader:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker_downloader
+    # НЕ указываем container_name чтобы работал --scale
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      # КРИТИЧНО: Доступ к папке Local Bot API для zero-copy
+      - ./telegram-bot-api-data:/var/lib/telegram-bot-api
+      # Монтирование cookies для Instagram
+      - ./cookies:/etc/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      telegram-bot-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - bot_network
+    deploy:
+      # Для Docker Swarm: docker stack deploy -c docker-compose.yml bots
+      replicas: 3
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+
+  # Worker Service (Telegram Scraper)
+  worker-tg-scraper:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker_tg_scraper
+    container_name: worker_tg_scraper
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+      TG_API_ID: ${TG_API_ID}
+      TG_API_HASH: ${TG_API_HASH}
+      TG_SESSION_NAME: tg_scraper
+    volumes:
+      - ./telegram-bot-api-data:/var/lib/telegram-bot-api
+      - ./tg_scraper.session:/app/tg_scraper.session
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      telegram-bot-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+  # =============== BOT #2: CONVERTER ===============
+  
+  bot-converter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.bot_converter
+    container_name: bot_converter
+    environment:
+      BOT_TOKEN: ${CONVERTER_BOT_TOKEN}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+      BACKEND_CORE_URL: http://backend-core:8080
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      telegram-bot-api:
+        condition: service_started
+      backend-core:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+  worker-converter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker_converter
+    environment:
+      BOT_TOKEN: ${CONVERTER_BOT_TOKEN}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+      BACKEND_CORE_URL: http://backend-core:8080
+    volumes:
+      - ./telegram-bot-api-data:/var/lib/telegram-bot-api:ro
+      - converter_temp:/tmp/converter
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      telegram-bot-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - bot_network
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+
+  # =============== BOT #3: COMPRESSOR ===============
+
+  bot-compressor:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.bot_compressor
+    container_name: bot_compressor
+    environment:
+      BOT_TOKEN: ${COMPRESSOR_BOT_TOKEN}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+      BACKEND_CORE_URL: http://backend-core:8080
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      telegram-bot-api:
+        condition: service_started
+      backend-core:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+  worker-compressor:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker_converter
+    environment:
+      BOT_TOKEN: ${COMPRESSOR_BOT_TOKEN}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-botuser}:${POSTGRES_PASSWORD:-botpass}@db:5432/${POSTGRES_DB:-tg_bots}
+      REDIS_URL: redis://redis:6379/0
+      BACKEND_CORE_URL: http://backend-core:8080
+    volumes:
+      - ./telegram-bot-api-data:/var/lib/telegram-bot-api:ro
+      - compressor_temp:/tmp/converter
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      telegram-bot-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - bot_network
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+
+volumes:
+  pg_data:
+    driver: local
+  redis_data:
+    driver: local
+  converter_temp:
+    driver: local
+  compressor_temp:
+    driver: local
+
+networks:
+  bot_network:
+    driver: bridge

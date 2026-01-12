@@ -1,0 +1,14 @@
+- [x] Реализация Архиватора Каналов
+    - [x] Создать план реализации
+    - [x] Обновить `requirements.txt`
+    - [x] Обновить `settings.py` и `schemas.py`
+    - [x] Рефакторинг `client.py` (SessionManager)
+    - [x] Реализовать `dumper.py` и `generator.py`
+    - [x] Обновить воркер и бот
+    - [x] Проверка импортов и тестирование
+- [/] Полноценное тестирование (Real World)
+    - [x] Создать `test_archiver.py` (Mock)
+    - [x] Откатить `test_archiver.py` к реальному режиму
+    - [x] Получить API Credentials от пользователя
+    - [x] Авторизовать сессию (User Action)
+    - [x] Запустить реальный тест

@@ -1,0 +1,18 @@
+# Bot Compressor - Interface
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY common/ ./common/
+COPY services/bot_compressor/ ./services/bot_compressor/
+COPY services/bot_downloader/middlewares.py ./services/bot_downloader/middlewares.py
+COPY services/bot_downloader/core_client.py ./services/bot_downloader/core_client.py
+
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+USER appuser
+
+CMD ["python", "-m", "services.bot_compressor"]
+

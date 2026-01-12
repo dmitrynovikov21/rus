@@ -1,0 +1,7 @@
+# Bot Downloader Service Dependencies
+aiogram==3.3.0
+redis==5.0.1
+
+# Common dependencies
+-r ../../requirements.txt
+

@@ -1,0 +1,12 @@
+# Netscape HTTP Cookie File
+# This file can be used with yt-dlp for Instagram authentication
+# 
+# Получите cookies через браузерное расширение (например, "Get cookies.txt")
+# после авторизации в Instagram
+#
+# Формат:
+# domain  flag  path  secure  expiration  name  value
+#
+# Пример (НЕ используйте эти значения):
+# .instagram.com  TRUE  /  TRUE  1234567890  sessionid  your_session_id_here
+

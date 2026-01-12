@@ -1,0 +1,64 @@
+# Core Python packages
+python-dotenv==1.0.0
+
+# Web frameworks
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# Telegram Bot framework
+aiogram==3.3.0
+
+# Telegram UserBot framework (for Scraper)
+pyrogram==2.0.106
+tgcrypto==1.2.5
+
+# Database
+sqlalchemy[asyncio]==2.0.23
+asyncpg==0.29.0
+alembic==1.13.0
+
+# Task Queue
+taskiq==0.11.3
+taskiq-redis==0.5.3
+
+# Redis
+redis[hiredis]==5.0.1
+
+# Settings & Configuration
+pydantic==2.5.2
+pydantic-settings==2.1.0
+
+# Logging
+structlog==23.2.0
+
+# HTTP Client
+httpx==0.25.2
+aiohttp==3.9.1
+
+# Video downloader (for worker)
+yt-dlp==2025.11.12
+
+# Utilities
+fake-useragent==1.4.0
+python-magic==0.4.27
+jinja2==3.1.2
+
+# Image processing
+Pillow==10.1.0
+pillow-heif==0.14.0
+
+# Audio processing
+pydub==0.25.1
+
+# Celery (for converter/compressor workers)
+celery[redis]==5.3.4
+aiolimiter==1.1.0
+
+# Testing
+pytest==7.4.3
+pytest-asyncio==0.23.2
+httpx==0.25.2
+
+# PDF processing
+PyPDF2==3.0.1
+ghostscript==0.7

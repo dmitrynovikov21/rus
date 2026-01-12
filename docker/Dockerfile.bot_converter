@@ -1,0 +1,21 @@
+# Bot Converter - Interface
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Copy requirements
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy code
+COPY common/ ./common/
+COPY services/bot_converter/ ./services/bot_converter/
+COPY services/bot_downloader/middlewares.py ./services/bot_downloader/middlewares.py
+COPY services/bot_downloader/core_client.py ./services/bot_downloader/core_client.py
+
+# Create non-root user
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+USER appuser
+
+CMD ["python", "-m", "services.bot_converter"]
+
